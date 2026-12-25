@@ -23,22 +23,34 @@ h1{font-size:15px;font-weight:500;margin:0 0 10px}
 .seg button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;color:var(--dim);font-weight:500}
 .seg [aria-pressed=true]{background:var(--act);color:var(--onact)}
 #q{flex:1 1 200px;height:44px;border:1.5px solid var(--line);border-radius:99px;background:none;padding:0 18px}
+select{font:inherit;color:inherit;height:44px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);padding:0 14px;max-width:100%}
+.go{min-height:44px;padding:0 20px;border:0;border-radius:99px;background:var(--act);color:var(--onact);font-weight:600}
+[hidden]{display:none!important}
+#sum{font-weight:600;padding-bottom:14px}
 #list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 16px}
 #list li{display:flex;flex-direction:column;gap:9px}
 .pic{width:100%;aspect-ratio:1;border:0;padding:0;border-radius:12px;background:var(--band);color:var(--on);display:grid;place-items:center;overflow:hidden;font:600 56px/1 Unbounded,sans-serif}
 .watch .pic{aspect-ratio:2/3}.pic:has(img){background:#fff;box-shadow:inset 0 0 0 1px var(--line)}.pic{position:relative}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.watch .pic img{object-fit:cover}
-li b{display:block;font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}li span{color:var(--dim);font-size:14px}
+li b{display:block;font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}li span{display:block;color:var(--dim);font-size:14px;overflow-wrap:anywhere}li .hot{color:var(--ink);font-weight:500}
 #msg{font-size:18px;max-width:46ch;padding-block:30px}#msg:empty{display:none}
 footer{color:var(--dim);font-size:14px;padding-block:22px 40px}
-dialog{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}dialog::backdrop{background:#000c}
-dialog img{display:block;max-width:96vw;max-height:94vh;border-radius:12px}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);border-radius:16px;width:min(720px,94vw);max-height:92vh;overflow:auto}dialog::backdrop{background:#000c}
+#card{display:flex;flex-wrap:wrap;gap:20px;padding:20px}
+#bigImg{flex:0 1 260px;margin:auto;max-width:100%;max-height:44vh;object-fit:contain;border-radius:10px}
+#info{flex:1 1 260px;display:flex;flex-direction:column;gap:10px}
+#info h2{margin:0;font:600 24px/1.2 Unbounded,"Golos Text",sans-serif;overflow-wrap:anywhere}#info p{margin:0}
+.act{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
+.act>*{display:inline-flex;align-items:center;text-decoration:none}
+.plain{min-height:44px;padding:0 18px;border:1.5px solid var(--line);border-radius:99px;background:none;color:inherit;font-weight:500}
+.dim{color:var(--dim)}
 </style></head><body>
 <header><div class="in"><h1>Купить и посмотреть</h1>
 <div class="kinds" role="group" aria-label="Список"><button type="button" id="kBuy">Купить</button><button type="button" id="kWatch">Посмотреть</button></div></div></header>
 <main class="in"><div class="bar"><div class="seg" role="group" aria-label="Что показать"><button type="button" id="sWant">Хочу</button><button type="button" id="sDone">Куплено</button></div>
-<input type="search" id="q" aria-label="Поиск по всему" placeholder="Поиск по всему"></div>
+<input type="search" id="q" aria-label="Поиск по всему" placeholder="Поиск по всему"><select id="g" aria-label="Что показать из фильмов"></select><button type="button" class="go" id="pick">Выбрать за меня</button></div>
+<div id="sum"></div>
 <div id="msg" role="status">Загружаю список…</div><ul id="list"></ul><footer id="when"></footer></main>
-<dialog id="big" aria-label="Фото"><img id="bigImg" alt=""></dialog>
+<dialog id="big" aria-labelledby="bT"><div id="card"><img id="bigImg" alt=""><div id="info"><h2 id="bT"></h2><p id="bS" class="dim"></p><p id="bF"></p><p id="bP"></p><p id="bA"></p><div class="act"><button type="button" class="go" id="next">Другой вариант</button><a class="go" id="shop" target="_blank" rel="noopener noreferrer">Открыть магазин</a><a class="plain" id="wiki" target="_blank" rel="noopener noreferrer">Источник: Википедия</a><button type="button" class="plain" id="close">Закрыть</button></div></div></div></dialog>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -47,29 +59,56 @@ try{if(localStorage.kind==='watch')kind='watch'}catch{}
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const day=s=>s?new Date(s+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}).replace(' г.',''):'';
 const word=(k,d)=>d?(k==='buy'?'Куплено':'Просмотрено'):(k==='buy'?'Хочу купить':'Хочу посмотреть');
-function tile(x){const p=document.createElement('div');p.className='pic';p.textContent=(x.title||'?')[0].toUpperCase();return p}
+const rub=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
+const state=x=>(word(x.kind,x.done)+' '+(x.done?day(x.marked):'')).trim();
+let shown=[],seen=new Set,cur=null;
+function open(x,lot){
+ cur=x;const i=$('bigImg');i.hidden=!x.photo;if(x.photo)i.src=x.photo;else i.removeAttribute('src');
+ $('bT').textContent=x.title;$('bS').textContent=state(x);$('bF').textContent=x.facts||'';
+ $('bP').textContent=x.price?rub(x.price):x.progress||'';$('bA').textContent=x.about||'';
+ const u=/^https?:\/\//i.test(x.url||'')?x.url:'';$('shop').hidden=!u;if(u){$('shop').href=u;$('shop').textContent=x.kind==='buy'?'Открыть магазин':'Открыть ссылку'}
+ $('wiki').hidden=!x.page;if(x.page)$('wiki').href='https://ru.wikipedia.org/wiki/'+encodeURIComponent(x.page.replace(/ /g,'_'));
+ $('next').hidden=!lot||shown.length<2;for(const e of $('info').querySelectorAll('p'))e.hidden=!e.textContent;
+ if(!$('big').open)$('big').showModal();$('big').scrollTop=0}
+function lot(){
+ let l=shown.filter(x=>!seen.has(x.id));if(!l.length){for(const x of shown)seen.delete(x.id);l=shown.filter(x=>x!==cur||shown.length<2)}
+ const x=l[Math.floor(Math.random()*l.length)];if(x){seen.add(x.id);open(x,true)}}
 function row(x,all){
- const li=document.createElement('li'),t=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');let p;
- if(x.photo){p=document.createElement('button');p.type='button';p.setAttribute('aria-label','Открыть фото: '+x.title);const i=document.createElement('img');i.alt='';i.loading='lazy';i.src=x.photo;i.onerror=()=>{p.replaceWith(tile(x))};p.append(i);p.onclick=()=>{$('bigImg').src=i.src;$('bigImg').alt=x.title;$('big').showModal()}}
- else p=tile(x);
- p.className='pic';b.textContent=x.title;s.textContent=x.done||all?(word(x.kind,x.done)+' '+(x.done?day(x.marked):'')).trim():day(x.added);
- t.append(b,s);li.append(p,t);return li}
+ const li=document.createElement('li'),t=document.createElement('div'),b=document.createElement('b'),p=document.createElement('button');
+ p.type='button';p.className='pic';p.setAttribute('aria-label','Подробнее: '+x.title);p.onclick=()=>open(x);
+ const letter=()=>{p.textContent=([...x.title][0]||'?').toUpperCase()};
+ if(x.photo){const i=document.createElement('img');i.alt='';i.loading='lazy';i.src=x.photo;i.onerror=letter;p.append(i)}else letter();
+ const line=(s,c)=>{if(s){const e=document.createElement('span');e.textContent=s;if(c)e.className=c;t.append(e)}};
+ b.textContent=x.title;t.append(b);line(x.price&&x.kind==='buy'?rub(x.price):x.progress,'hot');line(x.facts);line(x.done||all?state(x):day(x.added));
+ li.append(p,t);return li}
+const kinds={any:['Любой жанр',()=>true],short:['До 2 часов',x=>!x.progress&&x.minutes>0&&x.minutes<=120],series:['Сериалы',x=>!!x.progress]};
+const test=g=>kinds[g]?kinds[g][1]:x=>(x.genres||'').split(', ').includes(g);
+function filters(l){
+ const s=$('g'),was=s.value||'any',names=[...new Set(l.flatMap(x=>(x.genres||'').split(', ').filter(Boolean)))].sort((a,b)=>a.localeCompare(b,'ru'));
+ const o=['any',...['short','series'].filter(k=>l.some(kinds[k][1])),...names];
+ s.replaceChildren(...o.map(k=>{const e=document.createElement('option');e.value=k;e.textContent=kinds[k]?kinds[k][0]:k[0].toUpperCase()+k.slice(1);return e}));
+ s.value=o.includes(was)?was:'any';s.hidden=o.length<2}
 function draw(){
  document.body.className=kind;const q=norm($('q').value),n=d=>data?' '+data.items.filter(x=>x.kind===kind&&x.done===d).length:'';
  $('kBuy').setAttribute('aria-pressed',kind==='buy');$('kWatch').setAttribute('aria-pressed',kind==='watch');
  $('sWant').textContent='Хочу'+n(false);$('sDone').textContent=word(kind,true)+n(true);
  $('sWant').setAttribute('aria-pressed',!q&&!done);$('sDone').setAttribute('aria-pressed',!q&&done);
  if(!data)return;
- const l=data.items.filter(x=>q?norm(x.title).includes(q):x.kind===kind&&x.done===done);
+ let l=data.items.filter(x=>q?norm(x.title).includes(q):x.kind===kind&&x.done===done);
+ const film=kind==='watch'&&!q;if(film){filters(l);l=l.filter(test($('g').value))}else $('g').hidden=true;
+ const paid=q||kind!=='buy'?[]:l.filter(x=>x.price);
+ $('sum').textContent=paid.length?'Всего '+rub(paid.reduce((a,x)=>a+x.price,0))+(paid.length<l.length?', цена указана у '+paid.length+' из '+l.length:''):'';$('sum').hidden=!paid.length;
+ $('pick').hidden=!film||done||l.length<2;
  if(done&&!q)l.sort((a,b)=>b.marked<a.marked?-1:b.marked>a.marked?1:0);
- $('list').replaceChildren(...l.map(x=>row(x,!!q)));
+ shown=l;$('list').replaceChildren(...l.map(x=>row(x,!!q)));
  $('msg').textContent=l.length?'':q?'Такого в списках нет.':'Пока пусто. Новые записи добавляются через бота в Телеграме.';
  $('when').textContent='Обновлено '+new Date(data.updated).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}
 async function load(){try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;data=await r.json();draw()}catch{if(!data)$('msg').textContent='Список не загрузился. Проверьте интернет и обновите страницу.'}}
 const pick=k=>{kind=k;try{localStorage.kind=k}catch{}$('q').value='';draw()};
 $('kBuy').onclick=()=>pick('buy');$('kWatch').onclick=()=>pick('watch');
 $('sWant').onclick=()=>{done=false;$('q').value='';draw()};$('sDone').onclick=()=>{done=true;$('q').value='';draw()};
-$('q').oninput=draw;$('big').onclick=()=>$('big').close();
+$('q').oninput=draw;$('g').onchange=draw;$('pick').onclick=$('next').onclick=lot;$('close').onclick=()=>$('big').close();
+$('big').onclick=e=>{if(e.target===$('big'))$('big').close()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 draw();load();
 }
