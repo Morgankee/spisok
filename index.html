@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Купить и посмотреть</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#1c1512;--dim:#6b5f58;--line:#e6ddd6;--band:#ffc92e;--on:#1c1512;--act:#1c1512;--onact:#fff}
+body.watch{--band:#8c1230;--on:#fff1ee;--act:#8c1230}
+@media(prefers-color-scheme:dark){:root{--bg:#15110f;--ink:#f6efe9;--dim:#b3a69d;--line:#3a312c;--band:#5c4300;--on:#fff3cf;--act:#ffc92e;--onact:#1c1512}body.watch{--band:#4d0a1b;--act:#ff8fa3;--onact:#2b0410}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}header :focus-visible{outline-color:var(--on)}
+.in{max-width:1100px;margin:auto;padding-inline:max(16px,3vw)}
+header{background:var(--band);color:var(--on);padding-block:22px}
+h1{font-size:15px;font-weight:500;margin:0 0 10px}
+.kinds{display:flex;flex-wrap:wrap;gap:4px 28px}
+.kinds button{background:none;border:0;padding:4px 0 6px;min-height:48px;font:600 clamp(20px,6vw,48px)/1.1 Unbounded,"Golos Text",sans-serif;opacity:.55;border-bottom:4px solid transparent}
+.kinds [aria-pressed=true]{opacity:1;border-color:currentColor}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-block:18px 12px}
+.seg{display:flex;gap:4px}
+.seg button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;color:var(--dim);font-weight:500}
+.seg [aria-pressed=true]{background:var(--act);color:var(--onact)}
+#q{flex:1 1 200px;height:44px;border:1.5px solid var(--line);border-radius:99px;background:none;padding:0 18px}
+#list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));column-gap:36px}
+#list li{display:flex;align-items:center;gap:14px;padding-block:12px;border-bottom:1px solid var(--line)}
+.pic{flex:none;width:84px;height:84px;border:0;padding:0;border-radius:12px;background:var(--band);color:var(--on);display:grid;place-items:center;overflow:hidden;font:600 32px/1 Unbounded,sans-serif}
+.pic img{width:100%;height:100%;object-fit:cover}
+li b{display:block;font-weight:600;font-size:17px;line-height:1.25;overflow-wrap:anywhere}li span{color:var(--dim);font-size:14px}
+#msg{font-size:18px;max-width:46ch;padding-block:30px}#msg:empty{display:none}
+footer{color:var(--dim);font-size:14px;padding-block:22px 40px}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}dialog::backdrop{background:#000c}
+dialog img{display:block;max-width:96vw;max-height:94vh;border-radius:12px}
+</style></head><body>
+<header><div class="in"><h1>Купить и посмотреть</h1>
+<div class="kinds" role="group" aria-label="Список"><button type="button" id="kBuy">Купить</button><button type="button" id="kWatch">Посмотреть</button></div></div></header>
+<main class="in"><div class="bar"><div class="seg" role="group" aria-label="Что показать"><button type="button" id="sWant">Хочу</button><button type="button" id="sDone">Куплено</button></div>
+<input type="search" id="q" aria-label="Поиск по всему" placeholder="Поиск по всему"></div>
+<div id="msg" role="status">Загружаю список…</div><ul id="list"></ul><footer id="when"></footer></main>
+<dialog id="big" aria-label="Фото"><img id="bigImg" alt=""></dialog>
+<script>
+{
+const $=i=>document.getElementById(i);
+let kind='buy',done=false,data=null;
+try{if(localStorage.kind==='watch')kind='watch'}catch{}
+const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const day=s=>s?new Date(s+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}).replace(' г.',''):'';
+const word=(k,d)=>d?(k==='buy'?'Куплено':'Просмотрено'):(k==='buy'?'Хочу купить':'Хочу посмотреть');
+function row(x,all){
+ const li=document.createElement('li'),t=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');let p;
+ if(x.photo){p=document.createElement('button');p.type='button';p.setAttribute('aria-label','Открыть фото: '+x.title);const i=document.createElement('img');i.alt='';i.loading='lazy';i.src='photos/'+encodeURIComponent(x.id)+'.jpg';p.append(i);p.onclick=()=>{$('bigImg').src=i.src;$('bigImg').alt=x.title;$('big').showModal()}}
+ else{p=document.createElement('div');p.textContent=(x.title||'?')[0].toUpperCase()}
+ p.className='pic';b.textContent=x.title;s.textContent=x.done||all?(word(x.kind,x.done)+' '+(x.done?day(x.marked):'')).trim():day(x.added);
+ t.append(b,s);li.append(p,t);return li}
+function draw(){
+ document.body.className=kind;const q=norm($('q').value),n=d=>data?' '+data.items.filter(x=>x.kind===kind&&x.done===d).length:'';
+ $('kBuy').setAttribute('aria-pressed',kind==='buy');$('kWatch').setAttribute('aria-pressed',kind==='watch');
+ $('sWant').textContent='Хочу'+n(false);$('sDone').textContent=word(kind,true)+n(true);
+ $('sWant').setAttribute('aria-pressed',!q&&!done);$('sDone').setAttribute('aria-pressed',!q&&done);
+ if(!data)return;
+ const l=data.items.filter(x=>q?norm(x.title).includes(q):x.kind===kind&&x.done===done);
+ if(done&&!q)l.sort((a,b)=>b.marked<a.marked?-1:b.marked>a.marked?1:0);
+ $('list').replaceChildren(...l.map(x=>row(x,!!q)));
+ $('msg').textContent=l.length?'':q?'Такого в списках нет.':'Пока пусто. Новые записи добавляются через бота в Телеграме.';
+ $('when').textContent='Обновлено '+new Date(data.updated).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}
+async function load(){try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;data=await r.json();draw()}catch{if(!data)$('msg').textContent='Список не загрузился. Проверьте интернет и обновите страницу.'}}
+const pick=k=>{kind=k;try{localStorage.kind=k}catch{}$('q').value='';draw()};
+$('kBuy').onclick=()=>pick('buy');$('kWatch').onclick=()=>pick('watch');
+$('sWant').onclick=()=>{done=false;$('q').value='';draw()};$('sDone').onclick=()=>{done=true;$('q').value='';draw()};
+$('q').oninput=draw;$('big').onclick=()=>$('big').close();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+draw();load();
+}
+</script></body></html>
